@@ -1,65 +1,31 @@
-const CACHE_NAME = 'ironlog-v1';
-const ASSETS = [
-  '/',
-  '/index.html',
-  'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js'
-];
+const CACHE = 'forgefit-v2';
+const ASSETS = ['./', './index.html'];
 
-// Install - cache core assets
-self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => {
-      return cache.addAll(ASSETS).catch(err => {
-        console.log('Cache addAll failed for some assets:', err);
-        // Cache what we can
-        return Promise.allSettled(
-          ASSETS.map(url => cache.add(url).catch(() => {}))
-        );
-      });
-    })
-  );
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => 
+    Promise.allSettled(ASSETS.map(u => c.add(u).catch(() => {})))
+  ));
   self.skipWaiting();
 });
 
-// Activate - clean old caches
-self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys().then(keys => {
-      return Promise.all(
-        keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
-      );
-    })
-  );
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => 
+    Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))
+  ));
   self.clients.claim();
 });
 
-// Fetch - cache-first, then network
-self.addEventListener('fetch', event => {
-  // Skip non-GET requests
-  if (event.request.method !== 'GET') return;
-
-  event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-
-      return fetch(event.request).then(response => {
-        // Don't cache non-ok responses
-        if (!response || response.status !== 200) return response;
-
-        // Clone and cache
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then(cache => {
-          cache.put(event.request, clone);
-        });
-
-        return response;
-      }).catch(() => {
-        // Offline fallback
-        if (event.request.destination === 'document') {
-          return caches.match('/index.html');
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    caches.match(e.request).then(r => r || 
+      fetch(e.request).then(res => {
+        if (res && res.status === 200) {
+          const cl = res.clone();
+          caches.open(CACHE).then(c => c.put(e.request, cl));
         }
-      });
-    })
+        return res;
+      }).catch(() => e.request.destination === 'document' ? caches.match('./index.html') : undefined)
+    )
   );
 });
-
